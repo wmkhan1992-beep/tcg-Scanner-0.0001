@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lohnt sich der Flip?</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef1f6;--card:#fff;--ink:#17233b;--line:#c5cddc}
+@media (prefers-color-scheme:dark){:root{--bg:#111a2c;--card:#1a2540;--ink:#eef1f8;--line:#38466a}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:28rem;padding:1rem;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+input,select,button{width:100%;padding:.6rem;margin:.2rem 0 .6rem;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px}
+input[type=checkbox]{width:auto;margin-right:.5rem}
+#list{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem;max-height:20rem;overflow:auto}
+#list button{font-size:.75rem}
+#list img{width:100%;display:block}
+#out{border:6px solid var(--line);border-radius:14px;background:var(--card);padding:1rem;font-weight:700}
+label{display:block}
+</style>
+</head>
+<body>
+<script>
+const EN={"Automatisch":"Automatic","Französisch":"French","Japanisch":"Japanese","Chinesisch (traditionell)":"Chinese (traditional)","Chinesisch (vereinfacht)":"Chinese (simplified)","Lohnt sich der Flip?":"Is the flip worth it?","Karte suchen":"Find card","One Piece und andere (manuell)":"One Piece and others (manual)",
+"Karte fotografieren (gerade, bildfüllend, ohne Spiegelung)":"Photograph card (straight, filling the frame, no glare)","Sprache der Karte":"Card language","Deutsch":"German","Englisch":"English",
+"Suchen":"Search","Zustand prüfen":"Check condition","Weiße Stellen an Ecken oder Kanten":"Whitening on corners or edges","Kratzer unter schrägem Licht":"Scratches under angled light",
+"Deutlicher Abrieb oder Dellen":"Heavy wear or dents","Knick, Wasserschaden oder Schrift":"Crease, water damage or writing","Rechnen":"Calculate","Einkauf (€)":"Buy price (€)",
+"Verkauf bei Near Mint (€)":"Sell price at Near Mint (€)","Gebühr (%)":"Fee (%)","Porto und Verpackung (€)":"Postage and packaging (€)",
+"Zustand und Preisabschläge sind eine grobe Schätzung, kein Grading. Gebühren mit deinem Konto abgleichen. Ohne Steuern und Versandanteil des Käufers.":"Condition and discounts are a rough estimate, not grading. Check fees against your account. Excludes taxes and buyer-paid shipping.",
+"Kartenname, z. B. Glurak":"Card name, e.g. Charizard","Nummer: 132/130 oder LOB-DE001":"Number: 132/130 or LOB-EN001",
+"Lese Kartennamen…":"Reading card…","Nichts erkannt. Neu fotografieren oder eintippen.":"Nothing recognised. Retake or type it in.","Erkennung fehlgeschlagen. Bitte Namen eintippen.":"Recognition failed. Please type the name.",
+"Suche läuft…":"Searching…","Karte antippen":"Tap your card","Nichts gefunden":"Nothing found","Suche fehlgeschlagen. Internet und Datenbank prüfen.":"Search failed. Check connection and database.","Preise eingeben":"Enter prices"};
+let ui='de';
+const t=x=>ui==='en'?(EN[x]||x):x;
+</script>
+<select id="ui" aria-label="Sprache / Language"><option value="de">Deutsch</option><option value="en">English</option></select>
+<h1>Lohnt sich der Flip?</h1>
+<h2>Karte suchen</h2>
+<select id="game">
+<option value="pokemon">Pokémon</option>
+<option value="yugioh">Yu-Gi-Oh!</option>
+<option value="manual">One Piece und andere (manuell)</option>
+</select>
+<label>Karte fotografieren (gerade, bildfüllend, ohne Spiegelung)
+<input id="photo" type="file" accept="image/*" capture="environment"></label>
+<label>Sprache der Karte<select id="lang">
+<option value="auto">Automatisch</option><option value="de">Deutsch</option><option value="en">Englisch</option><option value="fr">Französisch</option>
+<option value="ja">Japanisch</option><option value="zh-tw">Chinesisch (traditionell)</option><option value="zh-cn">Chinesisch (vereinfacht)</option>
+</select></label>
+<input id="q" placeholder="Kartenname, z. B. Glurak">
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+document.getElementById('photo').onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;
+  const msg=document.getElementById('chosen');
+  msg.textContent=t('Lese Kartennamen…');
+  try{
+    const img=await createImageBitmap(file);
+    const c=document.createElement('canvas');
+    const yugi=document.getElementById('game').value==='yugioh';
+    // Ausschnitt in Anteilen des Fotos lesen: x, y, Breite, Höhe
+    const lang=document.getElementById('lang').value;
+    const ocr={de:'deu',en:'eng',fr:'fra',ja:'jpn','zh-tw':'chi_tra','zh-cn':'chi_sim'}[lang]||'deu+eng+fra+jpn+chi_tra+chi_sim';
+        const read=async(x,y,w,h)=>{
+      const c=document.createElement('canvas');
+      c.width=1400;c.height=Math.round(h*img.height*1400/(w*img.width));
+      const ctx=c.getContext('2d');
+      ctx.filter='grayscale(1) contrast(1.4)';
+      ctx.drawImage(img,x*img.width,y*img.height,w*img.width,h*img.height,0,0,c.width,c.height);
+      return (await Tesseract.recognize(c,ocr)).data.text;
+    };
+    const top=await read(0,0,1,0.15);
+    const low=yugi?await read(0.45,0.68,0.55,0.1):await read(0,0.87,1,0.13);
+    const cjk=/[\u3040-\u30ff\u3400-\u9fff]/.test(top);
+    const skip=/^(basis|phase|trainer|item|stage|basic)$/i;
+    const name=((cjk?top.replace(/(?<=[^\x00-\x7f]) +(?=[^\x00-\x7f])/g,''):top).match(cjk?/[\p{L}ー]{2,}/gu:/\p{L}{3,}/gu)||[]).filter(w=>!skip.test(w)).sort((a,b)=>b.length-a.length)[0]||'';
+    const nr=(low.match(yugi?/[A-Z0-9]{2,5}-[A-Z]{0,2}\d{3}/:/\d{1,3}\s*\/\s*\d{1,3}/)||[''])[0].replace(/\s/g,'');
+    document.getElementById('q').value=name;
+    document.getElementById('nr').value=nr;
+    if(!name&&!nr){msg.textContent=t('Nichts erkannt. Neu fotografieren oder eintippen.');return}
+    document.getElementById('search').click();
+  }catch(err){msg.textContent=t('Erkennung fehlgeschlagen. Bitte Namen eintippen.')}
+  e.target.value='';
+};
+</script>
+<input id="nr" placeholder="Nummer: 132/130 oder LOB-DE001">
+<button id="search">Suchen</button>
+<p id="chosen"></p>
+<div id="list"></div>
+
+<h2>Zustand prüfen</h2>
+<label><input type="checkbox" value="1">Weiße Stellen an Ecken oder Kanten</label>
+<label><input type="checkbox" value="1">Kratzer unter schrägem Licht</label>
+<label><input type="checkbox" value="2">Deutlicher Abrieb oder Dellen</label>
+<label><input type="checkbox" value="4">Knick, Wasserschaden oder Schrift</label>
+<p id="cond"></p>
+
+<h2>Rechnen</h2>
+<label>Einkauf (€)<input id="buy" type="number" step="0.01"></label>
+<label>Verkauf bei Near Mint (€)<input id="sell" type="number" step="0.01"></label>
+<label>Gebühr (%)<input id="pct" type="number" step="0.1" value="5"></label>
+<label>Porto und Verpackung (€)<input id="cost" type="number" step="0.01" value="1.25"></label>
+<div id="out" aria-live="polite">Preise eingeben</div>
+<p>Zustand und Preisabschläge sind eine grobe Schätzung, kein Grading. Gebühren mit deinem Konto abgleichen. Ohne Steuern und Versandanteil des Käufers.</p>
+<script>
+const $=id=>document.getElementById(id);
+// Neues TCG: hier eine Suchfunktion ergänzen, die [{name,info,img}] liefert.
+const games={
+  async pokemon(q){
+    const r=await fetch('https://api.tcgdex.net/v2/'+cur+'/cards?name='+encodeURIComponent(q));
+    if(!r.ok)throw new Error(r.status);
+    return (await r.json()).slice(0,30).map(c=>({name:c.name,info:c.id,img:c.image?c.image+'/low.webp':null}));
+  },
+  async yugioh(q){
+    const r=await fetch('https://db.ygoprodeck.com/api/v7/cardinfo.php?'+(['de','fr'].includes(cur)?'language='+cur+'&':'')+'fname='+encodeURIComponent(q));
+    if(r.status===400)return [];
+    if(!r.ok)throw new Error(r.status);
+    // Ohne Bilder: YGOPRODeck verbietet direktes Einbinden.
+    return (await r.json()).data.slice(0,30).map(c=>({name:c.name,info:c.type,img:null}));
+  },
+  async manual(q){return [{name:q,info:'manuell',img:null}]}
+};
+let cur='de';
+function languagesFor(q,nr,game){
+  if($('lang').value!=='auto')return [$('lang').value];
+  if(game==='yugioh'){
+    const region=(nr.match(/-(DE|EN|FR)/)||[])[1];
+    return region?[region.toLowerCase()]:['de','en','fr'];
+  }
+  if(/[\u3040-\u30ff]/.test(q))return ['ja'];
+  if(/[\u3400-\u9fff]/.test(q))return ['zh-tw','zh-cn','ja'];
+  return q?['de','en','fr']:['de','en','fr','ja','zh-tw','zh-cn'];
+}
+async function getJson(url){
+  const r=await fetch(url);
+  if(r.status===400||r.status===404)return null;
+  if(!r.ok)throw new Error(r.status);
+  return r.json();
+}
+async function pokemonByNumber(nr,q){
+  const [num,total]=nr.split('/');
+  const base='https://api.tcgdex.net/v2/'+cur+'/';
+  const find=async query=>((await getJson(base+'cards?'+query))||[]).filter(c=>parseInt(c.localId,10)===parseInt(num,10));
+  let hits=q?await find('name='+encodeURIComponent(q)):[];
+  if(!hits.length)hits=await find('localId='+parseInt(num,10));
+  const out=[];
+  for(const c of hits.slice(0,60)){
+    const set=await getJson(base+'sets/'+c.id.slice(0,c.id.lastIndexOf('-')));
+    if(total&&set?.cardCount?.official!==Number(total))continue;
+    out.push({name:c.name,info:`${set?set.name:c.id}, ${nr}`,img:c.image?c.image+'/low.webp':null});
+  }
+  return out;
+}
+async function yugiohByCode(code){
+  const en=code.replace(/-[A-Z]{0,2}(?=\d{3}$)/,'-EN');
+  const d=await getJson('https://db.ygoprodeck.com/api/v7/cardsetsinfo.php?setcode='+encodeURIComponent(en));
+  return d&&d.name?[{name:d.name,info:`${code}, ${d.set_rarity}`,img:null}]:[];
+}
+async function search(){
+  const q=$('q').value.trim(),nr=$('nr').value.trim().toUpperCase(),game=$('game').value;
+  if(!q&&!nr)return;
+  $('list').replaceChildren();$('chosen').textContent=t('Suche läuft…');
+  try{
+    let cards=[];
+    for(const lang of game==='manual'?['de']:languagesFor(q,nr,game)){
+      cur=lang;
+      let found=[];
+      try{
+        if(nr&&game==='yugioh')found=await yugiohByCode(nr);
+        else if(nr&&game==='pokemon')found=await pokemonByNumber(nr,q);
+        if(!found.length&&q)found=await games[game](q);
+      }catch(e){if($('lang').value!=='auto')throw e}
+      cards.push(...found.map(c=>({...c,info:game==='manual'?c.info:`${c.info}, ${lang.toUpperCase()}`})));
+      if(game==='yugioh'&&nr&&found.length)break;
+    }
+    $('chosen').textContent=t(cards.length?'Karte antippen':'Nichts gefunden');
+    for(const c of cards){
+      const b=document.createElement('button');
+      if(c.img){const i=new Image();i.src=c.img;i.alt='';i.loading='lazy';b.append(i)}
+      b.append(`${c.name} (${c.info})`);
+      b.onclick=()=>{$('chosen').textContent=`${ui==='en'?'Selected':'Gewählt'}: ${c.name} (${c.info})`};
+      $('list').append(b);
+    }
+  }catch(e){$('chosen').textContent=t('Suche fehlgeschlagen. Internet und Datenbank prüfen.')}
+}
+function calc(){
+  const pts=[...document.querySelectorAll('[type=checkbox]:checked')].reduce((s,c)=>s+Number(c.value),0);
+  const [name,factor]=pts>=4?['Poor bis Played',.35]:pts>=2?['Good',.6]:pts===1?['Excellent',.8]:['Near Mint',1];
+  $('cond').textContent=ui==='en'?`Estimate: ${name}, ${Math.round(factor*100)}% of Near Mint price`:`Schätzung: ${name}, ${Math.round(factor*100)} % vom Near-Mint-Preis`;
+  const buy=$('buy').value,sell=$('sell').value,out=$('out');
+  if(!buy||!sell){out.textContent=t('Preise eingeben');out.style.borderColor='';return}
+  const profit=sell*factor*(1-$('pct').value/100)-buy-$('cost').value;
+  out.style.borderColor=profit<=0?'#b3261e':profit<sell*factor*.2?'#c98a00':'#146c43';
+  out.textContent=(ui==='en'?(profit<=0?'Skip it: ':profit<sell*factor*.2?'Tight: ':'Worth it: '):(profit<=0?'Finger weg: ':profit<sell*factor*.2?'Knapp: ':'Lohnt sich: '))+profit.toFixed(2).replace('.',',')+' €';
+}
+$('search').onclick=search;
+$('nr').onkeydown=$('q').onkeydown=e=>{if(e.key==='Enter')search()};
+document.addEventListener('input',calc);
+calc();
+</script>
+<script>
+const originals=new Map();
+function translate(){
+  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  for(let n;(n=w.nextNode());){
+    const key=originals.get(n)??n.textContent.trim();
+    if(EN[key]){originals.set(n,key);n.textContent=t(key)}
+  }
+  for(const i of document.querySelectorAll('[placeholder]')){
+    i.dataset.de??=i.placeholder;i.placeholder=t(i.dataset.de);
+  }
+}
+document.getElementById('ui').onchange=e=>{ui=e.target.value;document.documentElement.lang=ui;translate();calc()};
+</script>
+</body>
+</html>
